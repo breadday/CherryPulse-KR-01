@@ -25,7 +25,7 @@ SHA = re.compile(r"[0-9a-f]{40}")
 IMAGE = re.compile(r"sha256:[0-9a-f]{64}")
 ROOTS = ("web/", "cloud/", "execution/", "contracts/", "tests/", "docs/")
 EXTENSIONS = {".py", ".js", ".mjs", ".css", ".html", ".md", ".json"}
-SECRET = re.compile(r"-----BEGIN .*PRIVATE KEY|\b(?:ghp_|github_pat_|sk-)[A-Za-z0-9_-]{20,}")
+SECRET = re.compile(r"-----BEGIN .*PRIVATE KEY|(?:ghp_|github_pat_|sk-)[A-Za-z0-9_-]{20,}")
 RESERVED = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}
 REPORT_ROOT = "docs/orchestration/results/"
 
@@ -239,7 +239,7 @@ def test_commands(files, profile):
         paths = sorted(p for p in files if p.startswith(("web/", "cloud/")) and p.endswith((".test.js", ".test.mjs")))
         if not paths:
             raise ValueError("NO_TESTS")
-        return ["node", "--test", *paths]
+        return ["node", "--test", "--test-reporter=tap", *paths]
     if not any(p.startswith("tests/execution/") and p.endswith(".py") for p in files):
         raise ValueError("NO_TESTS")
     return ["python", "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/execution"]
@@ -335,6 +335,15 @@ def run_checks(snapshot, changes, task, policy, root, round_number):
     return evidence
 
 
+def failure_feedback(root, round_number):
+    diagnostics = {}
+    for log in sorted(root.glob(f"tests-{round_number}-*.txt")):
+        # Logs come only from the isolated container; never read host credentials/files.
+        text = log.read_text(encoding="utf-8", errors="replace")[-6000:]
+        diagnostics[log.name] = SECRET.sub("<redacted>", text)
+    return diagnostics
+
+
 def report_markdown(number, task, ready):
     return (f"# AI5 자동 개발 결과 #{number}\n\n"
             f"기준 커밋: `{task['expected_head']}`\n\n"
@@ -408,6 +417,8 @@ def develop(issue, task, codex, store, policy):
         else:
             verdict = {"verdict": "NEEDS_WORK", "findings": ["실행기 오프라인 검사 실패. 검사 근거를 확인하고 코드를 수정할 것."]}
         feedback = {"checks": evidence, "review": verdict}
+        if not tests_ok:
+            feedback["untrusted_container_diagnostics"] = failure_feedback(store.root, round_number)
         if tests_ok and verdict["verdict"] != "NEEDS_WORK":
             ready = store.phase(number, "ready", lambda: {"changes": changes, "checks": evidence, "review": verdict,
                 "rounds": round_number + 1, "patch_hash": executor.digest(changes), "date": datetime.now(timezone.utc).isoformat(timespec="seconds")})
