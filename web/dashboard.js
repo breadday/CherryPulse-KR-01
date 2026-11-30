@@ -200,7 +200,7 @@ function previewOrder(){
  dst.textContent="입력 확인: "+code+" · "+val("direction")+" "+qty+"주 · "+type+(type==="지정가"?" "+money(price)+" · 예상 주문금액 "+money(qty*price):" (금액 미확정)")+" · "+(reserved?"예약 "+date+" "+time+" KST (거래일 확인)":"즉시 주문")+" — 주문 전송 없음.";
  if(reserved) return {code,name:val("stock-name"),qty,type,price:type==="지정가"?price:null,side:val("direction"),date,time};
 }
-const draftPrefix = "cherryplus.reservation.v1.";
+const {prefix: draftPrefix, read: readDrafts} = CherryReservationDrafts;
 let editing = null;
 let reviewed = null;
 let serverEdit = null;
@@ -272,40 +272,53 @@ function editDraft(key, original, row, serverRow = null) {
 }
 function renderDrafts() {
   const list = el("draft-list");
+  const homeCount = el("home-drafts");
+  const homeWarning = el("home-draft-warning");
+  const result = readDrafts(() => localStorage);
   list.replaceChildren();
-  try {
-    const keys = Object.keys(localStorage).filter(key => key.startsWith(draftPrefix));
-    el("home-drafts").textContent = "브라우저 예약 초안 " + keys.length + "건";
-    if (!keys.length) list.textContent = "저장된 초안이 없습니다.";
-    for (const key of keys.sort()) {
-      const original = localStorage.getItem(key);
-      const row = JSON.parse(original);
-      const item = document.createElement("div");
-      item.className = "draft-row";
-      const summary = document.createElement("p");
-      summary.textContent = row.date + " " + row.time + " KST · " + row.name + " (" + row.code + ") · " + row.side + " " + row.qty.toLocaleString("ko-KR") + "주 · " + row.type + (row.price ? " " + money(row.price) : "");
-      const edit = document.createElement("button");
-      edit.className = "btn secondary";
-      edit.textContent = "수정";
-      edit.onclick = () => editDraft(key, original, row);
-      const cancel = document.createElement("button");
-      cancel.className = "btn secondary";
-      cancel.textContent = "초안 취소";
-      cancel.onclick = () => {
-        if (!window.confirm(summary.textContent + "\n이 예약 초안을 취소할까요?")) return;
-        try {
-          if (localStorage.getItem(key) === original) localStorage.removeItem(key);
-          else el("feedback").textContent = "다른 창에서 변경했습니다. 목록을 확인하세요.";
-          if (editing?.key === key) finishEdit();
-          renderDrafts();
-        } catch { el("feedback").textContent = "초안을 취소하지 못했습니다."; }
-      };
-      item.append(summary, edit, " ", cancel);
-      list.append(item);
-    }
-  } catch {
+  homeWarning.textContent = "";
+  if (!result.ok) {
     list.textContent = "브라우저 저장소를 확인할 수 없습니다.";
-    el("home-drafts").textContent = "예약 초안 조회 실패";
+    homeCount.textContent = "예약 초안 조회 실패";
+    return;
+  }
+
+  const {entries, invalidCount} = result;
+  homeCount.textContent = "브라우저 예약 초안 " + entries.length + "건";
+  if (invalidCount) {
+    const warning = "예약 초안 확인 필요 " + invalidCount + "건";
+    homeWarning.textContent = " · " + warning;
+    const notice = document.createElement("p");
+    notice.textContent = warning + " · 형식이 잘못된 초안은 목록에서 제외했습니다.";
+    list.append(notice);
+  } else if (!entries.length) {
+    list.textContent = "저장된 초안이 없습니다.";
+  }
+
+  for (const {key, original, row} of entries) {
+    const item = document.createElement("div");
+    item.className = "draft-row";
+    const summary = document.createElement("p");
+    summary.textContent = row.date + " " + row.time + " KST · " + row.name + " (" + row.code + ") · " + row.side + " " + row.qty.toLocaleString("ko-KR") + "주 · " + row.type + (row.price ? " " + money(row.price) : "");
+    const edit = document.createElement("button");
+    edit.className = "btn secondary";
+    edit.textContent = "수정";
+    edit.onclick = () => editDraft(key, original, row);
+    const cancel = document.createElement("button");
+    cancel.className = "btn secondary";
+    cancel.textContent = "초안 취소";
+    cancel.onclick = () => {
+      if (!window.confirm(summary.textContent + "\n이 예약 초안을 취소할까요?")) return;
+      try {
+        const unchanged = localStorage.getItem(key) === original;
+        if (unchanged) localStorage.removeItem(key);
+        if (editing?.key === key) finishEdit();
+        renderDrafts();
+        if (!unchanged) el("feedback").textContent = "다른 창에서 변경했습니다. 목록을 확인하세요.";
+      } catch { el("feedback").textContent = "초안을 취소하지 못했습니다."; }
+    };
+    item.append(summary, edit, " ", cancel);
+    list.append(item);
   }
 }
 function orderInputChanged(event) {
