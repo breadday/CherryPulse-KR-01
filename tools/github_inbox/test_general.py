@@ -165,9 +165,9 @@ class GeneralTests(unittest.TestCase):
                 g.prepare(task(), 72, self.root)
 
     def test_committed_public_fixtures_are_read_only_but_available_to_tests(self):
-        paths = ["web/data/symbols.json", "wrangler.jsonc"]
+        paths = ["web/data/symbols.json", "wrangler.jsonc", "tools/check_paper_buy.js"]
         tree = "".join("100644 blob " + "b" * 40 + "\t" + p + "\0" for p in paths)
-        with patch.object(g, "git", side_effect=["", "a" * 40, tree, "{}", "{}"]):
+        with patch.object(g, "git", side_effect=["", "a" * 40, tree, "{}", "{}", "module.exports = {};"]):
             snapshot = g.prepare(task(), 71, self.root)
         self.assertEqual(set(snapshot), set(paths))
         for p in paths:
