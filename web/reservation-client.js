@@ -32,16 +32,16 @@ const CherryReservations = {
       const age=Date.now()-Date.parse(d.date+"T"+d.time+"+09:00");
       const eligible=["dry_run","due"].includes(row.status) && d.type==="지정가" && age>=0 && age<120000;
       if (!order && (!eligible || row.autoApproved)) return;
-      const states={accepted:"접수",unfilled:"미체결",partial:"부분체결",filled:"완전체결",rejected:"거절",unknown:"접수 확인 필요"};
+      const states={accepted:"접수",unfilled:"미체결",partial:"부분체결",filled:"완전체결",rejected:"거절",cancelled:"취소 완료",unknown:"접수 확인 필요"};
       const time=value=>value?new Date(value).toLocaleString("ko-KR",{timeZone:"Asia/Seoul",hour12:false})+" KST":"미확인";
       if (order) {
         for (const text of ["키움 모의주문 · "+(states[order.state] || "접수 확인 필요"),
           "작업 시작 "+time(order.startedAt)+" · 전송 "+time(order.sentAt),
-          "응답 수신 "+time(order.receivedAt)+" · 키움 접수 "+time(order.acceptedAt),
-          "주문번호 "+(order.number || "미확인")+" · 체결 "+(order.executed==null?"미확인":order.executed+"주")+" · 잔량 "+(order.remaining==null?"미확인":order.remaining+"주")]) {
+          "응답 수신 "+time(order.receivedAt)+" · 키움 접수 "+time(order.acceptedAt)+(order.acceptedSource?" ("+order.acceptedSource+")":""),
+          "주문번호 "+(order.number || "미확인")+(order.linkedNumber?" · 연결 주문번호 "+order.linkedNumber:"")+" · 체결 "+(order.executed==null?"미확인":order.executed+"주")+" · 잔량 "+(order.remaining==null?"미확인":order.remaining+"주")]) {
           const p=document.createElement("p");p.textContent=text;item.append(p);
         }
-        if (["filled","rejected"].includes(order.state)) return;
+        if (["filled","rejected","cancelled"].includes(order.state)) return;
       }
       const button=document.createElement("button");
       button.type="button";button.className="btn secondary";

@@ -18,7 +18,7 @@ test("known number follows correction fills, retaining the original broker accep
     executed:1,remaining:0,state:"완료",time:"152929"};
   const tables={orders:[],fills:[filled,base]};
   assert.deepEqual(reconcile({...record,number:"00012"},tables,undefined,now).observation,
-    {number:"00012",state:"filled",executed:1,remaining:0,acceptedAt:"2026-11-26T09:06:17+09:00"});
+    {number:"00012",linkedNumber:"00013",state:"filled",executed:1,remaining:0,acceptedSource:"ka10076.ord_tm",acceptedAt:"2026-11-26T09:06:17+09:00"});
   tables.fills=[filled];
   assert.equal(reconcile({...record,number:"00012"},tables,undefined,now).observation.acceptedAt,null);
 });
