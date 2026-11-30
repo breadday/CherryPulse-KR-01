@@ -177,6 +177,10 @@ class GeneralTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "PATH_COLLISION"):
                     g.prepare(task(), 71, self.root)
 
+    def test_node_reporter_is_explicit_for_machine_evidence(self):
+        argv = g.test_commands(self.snapshot, "node")
+        self.assertIn("--test-reporter=tap", argv)
+
     def test_container_has_no_host_credentials_network_or_shell(self):
         argv = g.docker_argv(self.policy, "node", self.root, "test", ["node", "--test", "web/a.test.js"])
         for flag in ("--pull=never", "--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--user=65534:65534"):
@@ -206,6 +210,14 @@ class GeneralTests(unittest.TestCase):
                 g.run_checks(self.snapshot, {}, task(), self.policy, self.root, 0)
         self.assertEqual(run.call_args.args[0][1:3], ["rm", "-f"])
 
+    def test_failed_check_feedback_is_bounded_redacted_and_private(self):
+        log = self.root / "tests-0-baseline-node.txt"
+        log.write_text("x" * 10000 + "ghp_" + "a" * 25)
+        result = g.failure_feedback(self.root, 0)
+        self.assertLessEqual(len(result[log.name]), 6000)
+        self.assertNotIn("ghp_", result[log.name])
+        self.assertIn("<redacted>", result[log.name])
+
     def test_zero_test_success_is_failure(self):
         def capture(argv, log):
             log.write_text("# tests 0\n")
@@ -223,6 +235,48 @@ class GeneralTests(unittest.TestCase):
                 g.check_policy(policy)
         policy.write_text(json.dumps({"docker": sys.executable, "images": self.policy["images"]}))
         self.assertEqual(g.check_policy(policy)["images"], self.policy["images"])
+
+    def test_publish_reconciles_same_commit_branch_and_existing_pr(self):
+        ready = {"changes": {"web/board/example.js": "x"}, "rounds": 1, "checks": self.evidence,
+                 "review": self.ready, "patch_hash": "b" * 64, "date": "2026-11-30T00:00:00+00:00"}
+        created = []
+        def api(path, payload=None):
+            if path.startswith("git/commits/"):
+                return {"tree": {"sha": "base"}}
+            if path == "git/trees":
+                created.append(payload)
+                return {"sha": "tree"}
+            if path == "git/commits":
+                created.append(payload)
+                return {"sha": "c" * 40}
+            if path.startswith("git/ref/heads/"):
+                return {"object": {"sha": "c" * 40}}
+            if path.startswith("pulls?"):
+                return [{"number": 72}]
+            raise AssertionError(path)
+        with patch.object(g.autodev, "api", side_effect=api):
+            first = g.publish(ready, task(), 71)
+            second = g.publish(ready, task(), 71)
+        self.assertEqual(first, second)
+        self.assertEqual(created[:2], created[2:])
+        paths = [x["path"] for x in created[0]["tree"]]
+        self.assertEqual(paths, ["docs/orchestration/results/issue-71.md", "web/board/example.js"])
+
+    def test_publish_branch_conflict_never_overwrites_or_creates_pr(self):
+        ready = {"changes": {}, "rounds": 1, "checks": [], "review": self.ready, "patch_hash": "x", "date": "d"}
+        def api(path, payload=None):
+            if path.startswith("git/commits/"):
+                return {"tree": {"sha": "base"}}
+            if path == "git/trees":
+                return {"sha": "tree"}
+            if path == "git/commits":
+                return {"sha": "c" * 40}
+            if path.startswith("git/ref/heads/"):
+                return {"object": {"sha": "d" * 40}}
+            raise AssertionError(path)
+        with patch.object(g.autodev, "api", side_effect=api):
+            with self.assertRaisesRegex(ValueError, "BRANCH_CONFLICT"):
+                g.publish(ready, task(), 71)
 
     def test_durable_final_reuses_result_after_comment_failure(self):
         calls = []
