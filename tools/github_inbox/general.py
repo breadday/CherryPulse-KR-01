@@ -20,6 +20,7 @@ import time
 import autodev
 import executor
 import receiver
+import progress
 
 SHA = re.compile(r"[0-9a-f]{40}")
 IMAGE = re.compile(r"sha256:[0-9a-f]{64}")
@@ -121,7 +122,8 @@ def validate_review(value):
 
 
 class Store:
-    def __init__(self, root):
+    def __init__(self, root, observer=None):
+        self.observer = observer
         self.root = Path(root).resolve()
         self.root.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(self.root / "general.sqlite3")
@@ -130,6 +132,13 @@ class Store:
         self.db.execute("CREATE TABLE IF NOT EXISTS phases (issue INTEGER, name TEXT, result TEXT, PRIMARY KEY(issue,name))")
         self.db.execute("CREATE TABLE IF NOT EXISTS finals (issue INTEGER PRIMARY KEY, result TEXT)")
         self.db.commit()
+
+    def observe(self, name):
+        if self.observer is not None:
+            try:
+                self.observer.set_phase(name)
+            except Exception:
+                pass  # Observability must not control job execution or retry semantics.
 
     def bind(self, number, task):
         with self.db:
@@ -148,6 +157,7 @@ class Store:
             if "phase_error" in result:
                 raise ValueError(result["phase_error"])
             return result
+        self.observe(name)
         try:
             result = operation()
         except Exception:
@@ -387,6 +397,7 @@ def develop(issue, task, codex, store, policy):
     store.bind(number, task)
     ready_row = store.db.execute("SELECT result FROM phases WHERE issue=? AND name='ready'", (number,)).fetchone()
     if ready_row and ready_row[0]:
+        store.observe("publish")
         return publish(json.loads(ready_row[0]), task, number)
     snapshot = store.phase(number, "source", lambda: prepare(task, number, store.root))
     context = {p: snapshot.get(p) for p in sorted(set(task["allowed_paths"] + task["context_paths"]))}
@@ -424,6 +435,7 @@ def develop(issue, task, codex, store, policy):
             ready = store.phase(number, "ready", lambda: {"changes": changes, "checks": evidence, "review": verdict,
                 "rounds": round_number + 1, "patch_hash": executor.digest(changes), "date": datetime.now(timezone.utc).isoformat(timespec="seconds")})
             # Publication can be reconciled/retried from immutable ready; never repeat model/tests.
+            store.observe("publish")
             return publish(ready, task, number)
     return {"code": "NEEDS_WORK", "rounds": 2, "review": verdict, "checks": evidence, "orders_called": False}
 
@@ -446,6 +458,8 @@ def poll(codex, store, policy, dry_run=False):
             return 1
         # Bind before reading cached reports, so body edits never bypass the journal.
         terminal = True
+        if store.observer is not None:
+            store.observer.begin(issue["number"])
         try:
             store.bind(issue["number"], task)
             row = store.db.execute("SELECT result FROM finals WHERE issue=?", (issue["number"],)).fetchone()
@@ -466,6 +480,8 @@ def poll(codex, store, policy, dry_run=False):
         tag = prefix + ("done -->" if terminal else "pending -->")
         if not receiver.already_reported(comments, tag):
             receiver.api(endpoint, {"body": tag + "\n\n```json\n" + json.dumps(result, ensure_ascii=False, indent=2) + "\n```"})
+        if store.observer is not None:
+            store.observer.finish(issue["number"], result["code"], terminal)
         return 1
     return 0
 
@@ -479,6 +495,7 @@ def main():
     parser.add_argument("--enable-general", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--watch", action="store_true")
+    parser.add_argument("--status-issue", type=int, help="Owner-created [AI5 상태] Issue, e.g. 41")
     args = parser.parse_args()
     if platform.node().upper() != receiver.TARGETS["AI5"]:
         parser.error("PC_TARGET_MISMATCH")
@@ -493,15 +510,19 @@ def main():
     policy = check_policy(args.policy)
     with receiver.single_instance("AI5"):
         public = executor.Journal(root)
-        general = Store(root / "profiles/cherryplus-general")
+        heartbeat = progress.Heartbeat(None if args.dry_run else args.status_issue, root / "profiles/cherryplus-general")
+        general = Store(root / "profiles/cherryplus-general", observer=heartbeat)
         try:
+            heartbeat.start()
             while True:
                 try:
                     receiver.poll("AI5", str(project), args.dry_run)
                     executor.poll_reviews("AI5", project, args.codex, public, args.dry_run)
                     autodev.poll("AI5", args.codex, public, args.dry_run)
                     poll(args.codex, general, policy, args.dry_run)
+                    heartbeat.polled()
                 except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired):
+                    heartbeat.polled(ok=False)
                     print("ORCHESTRATOR_TRANSPORT_ERROR", flush=True)
                     if not args.watch:
                         raise SystemExit(1) from None
@@ -509,6 +530,7 @@ def main():
                     break
                 time.sleep(60)
         finally:
+            heartbeat.close()
             public.close()
             general.close()
 
