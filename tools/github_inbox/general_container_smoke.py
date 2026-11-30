@@ -33,6 +33,20 @@ test('candidate module and isolated filesystem', () => {
         broken = {"web/value.mjs": "export const value = 9;\n", "web/value.test.mjs": "import test from 'node:test'; test('noop',()=>{});"}
         result = general.run_checks(snapshot, broken, task, policy, root, 1)
         assert result[0]["passed"] and not result[1]["passed"], result
+    # Exercise the real public task base too: fixtures/config must be present for baseline tests.
+    source_task = {"base_branch": "design/unified-trading-dashboard-20261121",
+                   "expected_head": "598d8b0ac1da4850d6f4fc237a4cf446fdcd3411",
+                   "allowed_paths": ["web/board/log-view.js", "web/board/log-view.test.js"],
+                   "context_paths": ["web/board/log-view.js"], "checks": ["node"]}
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        source = general.prepare(source_task, 36, root)
+        result = general.run_checks(source, {}, source_task, policy, root, 0)
+        if not all(row["passed"] for row in result):
+            for log in root.glob("tests-*.txt"):
+                print(log.read_text()[-8000:])
+        assert len(result) == 2 and all(row["passed"] for row in result), result
+        print("Actual public base Node regression:", result)
     print("Real Docker smoke passed: read-only source, no credentials, baseline catches weakened tests")
 
 
