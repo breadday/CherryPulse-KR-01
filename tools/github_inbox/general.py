@@ -28,7 +28,7 @@ EXTENSIONS = {".py", ".js", ".mjs", ".css", ".html", ".md", ".json"}
 SECRET = re.compile(r"-----BEGIN .*PRIVATE KEY|(?:ghp_|github_pat_|sk-)[A-Za-z0-9_-]{20,}")
 RESERVED = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}
 REPORT_ROOT = "docs/orchestration/results/"
-READ_ONLY_SOURCES = {"AGENTS.md", "package.json", "pyproject.toml", "pytest.ini", "conftest.py", "wrangler.jsonc", "web/data/symbols.json"}
+READ_ONLY_SOURCES = {"AGENTS.md", "package.json", "pyproject.toml", "pytest.ini", "conftest.py", "wrangler.jsonc", "web/data/symbols.json", "tools/check_paper_buy.js"}
 
 
 def safe_text(value, limit=24000):
