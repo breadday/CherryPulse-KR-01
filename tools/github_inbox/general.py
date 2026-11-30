@@ -28,6 +28,7 @@ EXTENSIONS = {".py", ".js", ".mjs", ".css", ".html", ".md", ".json"}
 SECRET = re.compile(r"-----BEGIN .*PRIVATE KEY|(?:ghp_|github_pat_|sk-)[A-Za-z0-9_-]{20,}")
 RESERVED = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}
 REPORT_ROOT = "docs/orchestration/results/"
+READ_ONLY_SOURCES = {"AGENTS.md", "package.json", "pyproject.toml", "pytest.ini", "conftest.py", "wrangler.jsonc", "web/data/symbols.json"}
 
 
 def safe_text(value, limit=24000):
@@ -183,13 +184,13 @@ def prepare(task, number, root):
             continue
         meta, path = row.split("\t", 1)
         mode, kind, _ = meta.split()
-        included = path.startswith(ROOTS) or path in {"AGENTS.md", "package.json", "pyproject.toml", "pytest.ini", "conftest.py"}
+        included = path.startswith(ROOTS) or path in READ_ONLY_SOURCES
         if not included:
             continue
         if mode != "100644" and mode != "100755" or kind != "blob":
             raise ValueError("UNSUPPORTED_BASE_TREE")
         # Only public source/fixtures, never runtime databases or credentials.
-        if path not in {"AGENTS.md", "package.json", "pyproject.toml", "pytest.ini", "conftest.py"} and not safe_path(path):
+        if path not in READ_ONLY_SOURCES and not safe_path(path):
             continue
         text = git(["show", "HEAD:" + path], work, raw=True)
         size = len(text.encode("utf-8"))
