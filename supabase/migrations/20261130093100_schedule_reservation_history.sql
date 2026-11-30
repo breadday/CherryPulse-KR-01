@@ -7,4 +7,4 @@ returns void language sql security definer set search_path='' as $$
     and state in ('unknown','accepted','unfilled','partial');
 $$;
 revoke all on function cherrypulse_private.poll_reservation_history() from public,anon,authenticated;
-select cron.schedule('cherryplus-reservation-history','*/2 * * * *','select cherrypulse_private.poll_reservation_history()');
+select cron.schedule('cherryplus-reservation-history','40 2,6 * * *','select cherrypulse_private.poll_reservation_history()');

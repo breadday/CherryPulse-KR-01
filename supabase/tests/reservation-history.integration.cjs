@@ -22,10 +22,12 @@ test("scheduled callback reconciles without a phone or order endpoint",async t=>
     create table net.fixture_requests(body jsonb);
     create function net.http_post(url text,body jsonb,timeout_milliseconds integer) returns bigint language sql as $$
       insert into net.fixture_requests values(body) returning 1::bigint $$;
-    create function cron.schedule(text,text,text) returns bigint language sql as $$select 1::bigint$$;
+    create table cron.fixture_jobs(name text,schedule text,command text);
+    create function cron.schedule(text,text,text) returns bigint language sql as $$insert into cron.fixture_jobs values($1,$2,$3) returning 1::bigint$$;
     do $$begin execute replace(pg_get_functiondef('public.cp_poll_paper(uuid,text,jsonb)'::regprocedure),
       '78d2fd4acb568ead49c941a3f15e0232a0a62b226e53aeddca937041aa58bf29',encode(sha256(convert_to('${auth}','UTF8')),'hex')); end$$;`);
   sql(readFileSync("supabase/migrations/20261130093100_schedule_reservation_history.sql","utf8").replace(/^\uFEFF/,""));
+  assert.equal(sql("select schedule from cron.fixture_jobs where name='cherryplus-reservation-history'"),"40 2,6 * * *");
   const day=sql("select (now() at time zone 'Asia/Seoul')::date");
   const details={name:"fixture",code:"023160",side:"매수",qty:1,type:"지정가",price:10000,date:day,time:"09:00"};
   const stored=quote(JSON.stringify(details));
