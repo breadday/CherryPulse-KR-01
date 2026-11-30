@@ -23,3 +23,17 @@ jobs:
           python-version: '3.12'
       - name: Inbox unit and subprocess recovery tests (no AI or network calls)
         run: python -B -m unittest discover -s tools/github_inbox -p "test_*.py" -v
+  general-container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare local Node image (checks never pull images)
+        run: |
+          docker pull node:24-bookworm-slim
+          echo "GENERAL_NODE_IMAGE_ID=$(docker image inspect node:24-bookworm-slim --format '{{.Id}}')" >> "$GITHUB_ENV"
+      - name: Real Docker isolation and immutable baseline smoke
+        run: python -B tools/github_inbox/general_container_smoke.py
