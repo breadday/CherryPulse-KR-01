@@ -164,6 +164,15 @@ class GeneralTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "BASE_MISMATCH"):
                 g.prepare(task(), 72, self.root)
 
+    def test_committed_public_fixtures_are_read_only_but_available_to_tests(self):
+        paths = ["web/data/symbols.json", "wrangler.jsonc"]
+        tree = "".join("100644 blob " + "b" * 40 + "\t" + p + "\0" for p in paths)
+        with patch.object(g, "git", side_effect=["", "a" * 40, tree, "{}", "{}"]):
+            snapshot = g.prepare(task(), 71, self.root)
+        self.assertEqual(set(snapshot), set(paths))
+        for p in paths:
+            self.assertFalse(g.safe_path(p))
+
     def test_base_symlink_is_rejected(self):
         tree = "120000 blob " + "b" * 40 + "\tweb/board/example.js\0"
         with patch.object(g, "git", side_effect=["", "a" * 40, tree]):
