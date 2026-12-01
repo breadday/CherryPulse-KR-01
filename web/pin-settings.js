@@ -1,5 +1,6 @@
 (() => {
   const el=id=>document.getElementById(id);
+  const auth=window.CherryAuth;
   async function status() {
     if (location.hash!=="#ops") return;
     try {
@@ -21,9 +22,12 @@
     if (submit.disabled) return;
     submit.disabled=true;
     el("pin-result").textContent="저장 중…";
+    let token;
     try {
-      const r=await fetch("/api/reservations",{method:"POST",headers:{"Content-Type":"application/json"},
+      token=auth.begin();
+      const r=await auth.request(token,"/api/reservations",{method:"POST",headers:{"Content-Type":"application/json"},
         cache:"no-store",redirect:"error",body:JSON.stringify({action:"recover-pin",code,pin})});
+      if (!auth.current(token)) return;
       if (!r.ok) {
         const body=await r.json().catch(()=>({}));
         const messages={
@@ -40,7 +44,7 @@
       el("pin-result").textContent="저장했습니다. 주문·예약에서 새 PIN으로 로그인하세요.";
       window.dispatchEvent(new Event("pin-rotated"));
       await status();
-    } catch {el("pin-result").textContent="저장 응답을 받지 못했습니다. 연결 상태를 확인하세요.";}
+    } catch {if(token===undefined || auth.current(token)) el("pin-result").textContent="저장 응답을 받지 못했습니다. 연결 상태를 확인하세요.";}
     finally {submit.disabled=false;}
   };
 })();

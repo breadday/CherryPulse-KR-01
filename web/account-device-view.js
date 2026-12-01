@@ -2,6 +2,8 @@ const accountDevice = (() => {
   const el = id => document.getElementById(id);
   const form = el("device-form"), mode = el("device-mode"), note = el("device-note");
   const pin = el("device-pin"), confirm = el("device-confirm"), code = el("device-code"), key = el("viewer-key");
+  const auth = window.CherryAuth;
+  const attempts = new WeakMap();
   let session = "", version = 0, expiry, hideCode;
   function clear() {
     ++version;
@@ -9,6 +11,8 @@ const accountDevice = (() => {
     clearTimeout(expiry);
     clearTimeout(hideCode);
     key.required = true;
+    form.querySelector("button").disabled=false;
+    el("global-pin-form").querySelector("button").disabled=false;
     pin.value = confirm.value = code.value = note.textContent = "";
   }
   function layout() {
@@ -39,23 +43,27 @@ const accountDevice = (() => {
   async function authenticate(event) {
     event.preventDefault();
     const activeForm = event.currentTarget;
+    if (activeForm.querySelector("button").disabled) return;
     const global = activeForm===globalForm;
     const action = global ? "unlock" : mode.value;
     const input = global ? globalPin : pin;
     const note = global ? globalNote : el("device-note");
     if (action==="register" && !key.value) { note.textContent="PC의 계좌 열람 키를 위 입력칸에 먼저 입력하세요."; return; }
     if (action==="register" && pin.value!==confirm.value) { note.textContent="두 PIN이 일치하지 않습니다."; return; }
-    const revision = ++version;
     const body = JSON.stringify({action,pin:input.value,code:code.value.replace(/[ -]/g,"")});
     const headers = {"Content-Type":"application/json"};
     if (action==="register") headers.Authorization = "Bearer "+key.value;
+    let token;
+    try {token=action==="issue"?auth.token():auth.begin();} catch {note.textContent="인증 상태를 확인할 수 없습니다.";return;}
+    const revision = ++version;
+    attempts.set(activeForm,revision);
     const button = activeForm.querySelector("button");
     button.disabled = true;
     note.textContent="확인 중…";
     try {
-      const response = await fetch("/api/device-pin",{method:"POST",headers,body,cache:"no-store",redirect:"error",signal:AbortSignal.timeout(12000)});
+      const response = await auth.request(token,"/api/device-pin",{method:"POST",headers,body,cache:"no-store",redirect:"error"});
       const data = await response.json();
-      if (revision!==version) return;
+      if (revision!==version || !auth.current(token)) return;
       if (!response.ok) {
         if (response.status===401 && data.reason==="device_cookie_missing") {
           if (global) {
@@ -84,7 +92,7 @@ const accountDevice = (() => {
         hideCode=setTimeout(()=>{if(revision===version) note.textContent="연결 코드가 만료되었습니다.";},180000);
         return;
       }
-      window.dispatchEvent(new CustomEvent("device-unlocked",{detail:data.ticket}));
+      auth.publish(data.ticket,token);
       key.value="";
       key.required=false;
       mode.value="unlock";
@@ -92,28 +100,26 @@ const accountDevice = (() => {
       note.textContent="PIN 인증 완료 · 15분간 조회 가능";
       if (global && dialog.open) dialog.close();
 
-    } catch { if(revision===version) note.textContent="연결을 확인하고 다시 시도하세요."; }
-    finally {button.disabled=false; input.value=""; if (!global) confirm.value=code.value="";}
+    } catch { if(revision===version && auth.current(token)) note.textContent="연결을 확인하고 다시 시도하세요."; }
+    finally {if(attempts.get(activeForm)===revision) {button.disabled=false; if(auth.current(token)) {input.value=""; if (!global) confirm.value=code.value="";}}}
   }
   form.onsubmit = globalForm.onsubmit = authenticate;
-  window.addEventListener("device-unlocked",()=>{openLogin.textContent="PIN 재인증";});
+  window.addEventListener("device-unlocked",event=>{if(auth.accepts(event)) openLogin.textContent="PIN 재인증";});
   window.addEventListener("account-locked",()=>{openLogin.textContent="PIN 로그인";});
   window.addEventListener("device-unlocked",event=>{
+    if (!auth.accepts(event)) return;
     session=event.detail; key.value=""; key.required=false; clearTimeout(expiry);
     expiry=setTimeout(()=>el("account-lock").click(),15*60*1000);
     el("account-access").requestSubmit();
   });
   const board=document.querySelector("#watchlist iframe");
   const notifyBoard=()=>board?.contentWindow?.postMessage("cp-board-refresh",location.origin);
-  window.addEventListener("device-unlocked",notifyBoard);
+  window.addEventListener("device-unlocked",event=>{if(auth.accepts(event)) notifyBoard();});
   window.addEventListener("unified-locked",notifyBoard);
   window.addEventListener("message",event=>{
     if(event.origin!==location.origin || event.source!==board?.contentWindow) return;
-    if(event.data==="cp-board-unlocked") {
-      key.required=false;
-      el("account-access").requestSubmit();
-      el("reservation-refresh").click();
-    }
+    // Successful iframe auth publishes a coordinator-issued event directly.
+    // An unscoped postMessage cannot establish an authenticated session.
     if(event.data==="cp-board-locked") window.dispatchEvent(new Event("unified-locked"));
   });
   layout();

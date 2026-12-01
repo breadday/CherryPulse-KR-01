@@ -5,6 +5,7 @@
   const format = (n, unit) => Number.isSafeInteger(n) ? n.toLocaleString("ko-KR") + unit : "—";
   const columns = [["종목명·코드"], ["보유수량","quantity","주"], ["매입평균가","average","원"],
     ["현재가","price","원"], ["평가금액","value","원"], ["평가손익","profit","원"], ["매도가능수량","sellable","주"]];
+  const auth = window.CherryAuth;
   let request;
   function holdings(container, rows) {
     container.replaceChildren();
@@ -86,12 +87,13 @@
   }
   window.addEventListener("unified-locked",lock);
   document.querySelector("#account-lock").onclick = async () => {
-    lock();
+    let token;
     try {
-      const response=await fetch("/api/reservations",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"logout"}),redirect:"error"});
+      token=auth.begin();
+      const response=await auth.request(token,"/api/reservations",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"logout"}),redirect:"error"},true);
       if (!response.ok && response.status!==401) throw Error();
-      window.dispatchEvent(new Event("unified-locked"));
-    } catch {render(null,"서버 로그아웃 확인 실패 · 다시 잠그기를 누르세요.");}
+      if (!auth.current(token)) return;
+    } catch {if(token===undefined || auth.current(token)) render(null,"서버 로그아웃 확인 실패 · 다시 잠그기를 누르세요.");}
   };
   window.addEventListener("pagehide",lock);
   form.onsubmit = async event => {
@@ -115,9 +117,12 @@
     }
   };
   lock();
+  let bootstrapToken;
+  try {bootstrapToken=auth.token();} catch {return;}
   fetch("/api/account", {cache:"no-store", redirect:"error", signal:AbortSignal.timeout(8000)})
     .then(async response => {
-      if (response.ok) {const data=await response.json(); if(!request){field.required=false;render(data,"키움 모의계좌 조회 완료");}}
+      if (!auth.current(bootstrapToken) || !auth.canResume()) return;
+      if (response.ok) {const data=await response.json(); if(!request && auth.current(bootstrapToken) && auth.canResume()){field.required=false;render(data,"키움 모의계좌 조회 완료");}}
       if (!request && response.status === 503) render(null,"연결 대기 · 서버에 모의 키와 계좌 화면 열람 키가 필요합니다.");
     }).catch(() => {});
 })();

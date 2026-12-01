@@ -200,10 +200,11 @@ function previewOrder(){
  dst.textContent="입력 확인: "+code+" · "+val("direction")+" "+qty+"주 · "+type+(type==="지정가"?" "+money(price)+" · 예상 주문금액 "+money(qty*price):" (금액 미확정)")+" · "+(reserved?"예약 "+date+" "+time+" KST (거래일 확인)":"즉시 주문")+" — 주문 전송 없음.";
  if(reserved) return {code,name:val("stock-name"),qty,type,price:type==="지정가"?price:null,side:val("direction"),date,time};
 }
-const draftPrefix = "cherryplus.reservation.v1.";
+const draftPrefix = CherryReservationDrafts.prefix;
 let editing = null;
 let reviewed = null;
 let serverEdit = null;
+let serverSaveGeneration = 0;
 let createId = crypto.randomUUID();
 let createDetails = null;
 function clearReview() {
@@ -274,12 +275,17 @@ function renderDrafts() {
   const list = el("draft-list");
   list.replaceChildren();
   try {
-    const keys = Object.keys(localStorage).filter(key => key.startsWith(draftPrefix));
-    el("home-drafts").textContent = "브라우저 예약 초안 " + keys.length + "건";
-    if (!keys.length) list.textContent = "저장된 초안이 없습니다.";
-    for (const key of keys.sort()) {
-      const original = localStorage.getItem(key);
-      const row = JSON.parse(original);
+    const snapshot = CherryReservationDrafts.read(localStorage);
+    if (!snapshot.ok) throw Error("STORAGE_UNAVAILABLE");
+    el("home-drafts").textContent = "브라우저 예약 초안 " + snapshot.rows.length + "건" +
+      (snapshot.invalid ? " · 확인 필요한 초안 " + snapshot.invalid + "건" : "");
+    if (!snapshot.rows.length && !snapshot.invalid) list.textContent = "저장된 초안이 없습니다.";
+    if (snapshot.invalid) {
+      const notice = document.createElement("p");
+      notice.textContent = "확인 필요한 초안 " + snapshot.invalid + "건은 목록에서 제외했습니다. 저장 원문은 보존했습니다.";
+      list.append(notice);
+    }
+    for (const {key, original, row} of snapshot.rows) {
       const item = document.createElement("div");
       item.className = "draft-row";
       const summary = document.createElement("p");
@@ -346,13 +352,20 @@ const reservations = CherryReservations.attach({
     editDraft(null, null, row.details, row);
   },
   sessionChanged(active) {
+    const saving=!active && el("confirm-server").disabled;
+    if (!active) {
+      ++serverSaveGeneration;
+      el("confirm-server").disabled=false;
+    }
     if (!active && serverEdit) finishEdit();
+    if (saving) el("feedback").textContent="화면이 잠겼습니다. 이전 저장의 서버 반영 여부는 다시 조회해 확인하세요.";
     el("confirm-server").hidden = !active || !reviewed;
     el("scheduled-paper-option").hidden=el("confirm-server").hidden || reviewed?.type!=="지정가" || !reservations.canSchedulePaper();
     renderDrafts();
   }
 });
 el("confirm-server").onclick = async () => {
+  if (el("confirm-server").disabled) return;
   const current = previewOrder();
   if (!current || JSON.stringify(current) !== JSON.stringify(reviewed)) {
     clearReview();
@@ -368,17 +381,21 @@ el("confirm-server").onclick = async () => {
   }
   const id = serverEdit?.id || createId;
   const saveButton = el("confirm-server");
+  const attempt = ++serverSaveGeneration, token = window.CherryAuth.token();
+  const activeAttempt = () => attempt === serverSaveGeneration && window.CherryAuth.current(token);
   saveButton.disabled = true;
   el("feedback").textContent = "서버 예약을 저장하는 중입니다.";
   try {
-    if (!await reservations.save(id,serverEdit?.version,current,approvePaper)) {
+    const saved = await reservations.save(id,serverEdit?.version,current,approvePaper);
+    if (!activeAttempt()) return;
+    if (!saved) {
       el("feedback").textContent = el("reservation-status").textContent;
       return;
     }
     createId = crypto.randomUUID();
     finishEdit();
     el("feedback").textContent = approvePaper?"예약 시각 자동 전송을 승인하고 저장했습니다.":"서버 예약을 저장했습니다. 주문 전송 없이 모의 검증합니다.";
-  } finally {saveButton.disabled = false;}
+  } finally {if (activeAttempt()) saveButton.disabled = false;}
 };
 window.addEventListener("holding-selected", ({detail}) => {
   finishEdit();

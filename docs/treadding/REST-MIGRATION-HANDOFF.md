@@ -72,3 +72,37 @@ npm run build
 - 로컬 검증: 전체 pytest `381 passed`; REST verifier `6/6` 및 REST pytest `172 passed`; Ruff check/format 통과; REST adapter basedpyright `0 errors`; Node `63 passed`; `npm run build` dry-run 성공; `git diff --check` 통과. 실계좌·브로커·주문은 실행하지 않았다.
 - 커밋 `a6cf0a2`를 `main`에 push했고 GitHub Actions run `42823659024`의 `offline-rest`, `windows-engine` 두 job이 모두 성공했다.
 - 저장 결과로는 왜 다른 history endpoint가 같은 주문 행을 반환하지 않았는지 확정할 수 없다. 추가 조회 없이 원인 미확정을 유지하고, 별도 승인된 마스킹 증거가 없으면 `LINKAGE_UNCONFIRMED`, `account_reconciled=false`, `can_reconcile=false`, `orders_enabled=false`를 유지한다.
+
+## 2026-12-01 P1/P2 별도 로컬 후속 후보
+
+공통 기준 eb244a6에서 초안 복구·세션/쿠키 경합을 새로 구현했다. AI5 복원 후보는 이 환경에서
+읽지 못했으므로 동일 후보의 수정으로 보고하지 않는다. 전체 Node 113건(신규 27건), 원본만
+기준/후보 86건 통과. Chromium 실행 파일 부재로 실제 쿠키 검사는 시작 실패이며 독립 검토 전이다.
+보고서: `docs/orchestration/reviews/LOCAL-P1-P2-20261201.md`. Preview 차단 미확정으로 push/PR과
+AI5 자동 게시 작업 등록을 보류했다. 기존 journal과 R04/R05 상태 및 orders_enabled=false는 유지했다.
+
+### 독립 검토 후속 수정
+
+별도 검토자가 재현한 다중 탭 인증 순서·지연 storage 이벤트 결함을 수정하고 회귀4건 추가.
+전체117건, 검토자 직접 관련31건 통과. 코드검토 READY / 브라우저 쿠키 인수 UNCLEAR.
+브라우저2종 로컬 서버 연결 실패, Chromium 공식 다운로드403. push·AI5 재개·배포 미수행.
+최신: `docs/orchestration/reviews/LOCAL-P1-P2-REVIEW-20261201.md`.
+
+### 실제 쿠키 검사 이월 및 다음 개발
+
+사용자 명시 결정으로 BROWSER-01을 추후 확인에 남기고 다음 오프라인 작업의 차단에서 제외했다.
+새 로컬 branch integration/p1-p2-offline-20261201에서 실제 대시보드 통합 테스트7건 추가, 전체124건 통과.
+P4는 서버 예약 조회 상태·마지막 수신 시각(KST) 표시로 선정했다. 아직 UI 구현 완료를 주장하지 않는다.
+추후 쿠키 인수, Preview 차단/원격 게시, AI5 재개는 각각 별도 미완료다.
+최신 문서 `docs/PRODUCT-INTEGRATION-ACCEPTANCE.md`.
+
+### P4 구현 결과
+
+서버 예약 목록의 조회 전/중/성공/실패/잠금 및 마지막 성공 수신 시각(KST) 표시를 구현했다.
+전체129건, 신규P4 5건, 독립 검토 직접41건 통과·오프라인READY.
+BROWSER-01 추후 확인, push/CI/배포·AI5재개 미수행 유지.
+`docs/RESERVATION-RETRIEVAL-STATUS-20261201.md` 참조.
+
+### 2026-12-01 사용자 푸시 승인 및 Git 문서 전달 재개
+
+사용자가 인계 문서와 후보의 푸시를 명시 요청했다. 기존 게시 보류는 이번 브랜치 푸시에 한해 해제한다. 최신 전달 지시서는 `docs/orchestration/CherryPulse-P1-P4-handoff-20261201.md`. 푸시 전 Node 전체129건 재검사 통과. AI5 적용·BROWSER-01·P5 인수는 미확정이며 PR 생성·병합·수동 배포·브로커 호출은 수행하지 않는다.

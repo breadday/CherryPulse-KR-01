@@ -1,0 +1,30 @@
+{
+  "branch": "feat/reservation-retrieval-status-20261201",
+  "parent": "3e7e6c4",
+  "full_node_suite": {
+    "tests": 129,
+    "pass": 129,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "p4_new_tests": 5,
+  "independent_review": "READY_OFFLINE",
+  "reviewer_executed_tests": 41,
+  "time_assertion_followup": {
+    "utc": "2026-12-01T00:00:00Z",
+    "expected_kst_hour": 9,
+    "integration_tests_passed": 12
+  },
+  "sha256": {
+    "web/reservation-client.js": "cadb45f67c5a46ad8984e321f6ff81ac5374796c96196b8e9c71381626f8119e",
+    "web/index.html": "98ddb9455a3d66a707cc75b7723256066fe8909fa1ec7ec86788ad8c3ce0a43e",
+    "web/board/product-integration.test.js": "13f0e26b53910d19cd8098d321a814413a94ddd68621bfe91ab86a05c5da1262"
+  },
+  "browser": "DEFERRED_BY_USER",
+  "pushed": false,
+  "ci_run": false,
+  "deployed": false,
+  "ai5_restarted": false
+}
