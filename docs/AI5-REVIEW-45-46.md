@@ -28,3 +28,12 @@ GitHub 저장소 ID 1197357777로 Vercel 팀을 조회한 결과 연결 프로�
 - [#45 검토 브랜치](https://github.com/breadday/CherryPulse-KR-01/tree/review/ai5-needs-work-45)
 - [#46 검토 브랜치](https://github.com/breadday/CherryPulse-KR-01/tree/review/ai5-needs-work-46)
 - [모바일용 결과 문서](https://github.com/breadday/CherryPulse-KR-01/blob/review/ai5-needs-work-45/docs/AI5-REVIEW-45-46.md)
+
+게시 후 Vercel에서 두 Preview의 READY 상태를 확인했다. 다음 주소는 해당 후보를 배포한 고정 URL이다.
+
+| 후보 | 확인한 배포 커밋 | 휴대폰 미리보기 |
+| --- | --- | --- |
+| #45 | `27d3effbccda8713d29cf945dca77c26662772cc` | [#45 화면 열기](https://cherryplus-ui-preview-c6mzsxg85-breadday99-3014.vercel.app) |
+| #46 | `bf0c34f97b902a927ad26741712c63e0a49341f4` | [#46 화면 열기](https://cherryplus-ui-preview-kqclg8pne-breadday99-3014.vercel.app) |
+
+두 배포 커밋에서 GitHub Actions 실행은 조회되지 않았다. READY는 Vercel 배포 상태이며 휴대폰 기능 검사는 별도다.
