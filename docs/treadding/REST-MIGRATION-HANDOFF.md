@@ -106,3 +106,7 @@ BROWSER-01 추후 확인, push/CI/배포·AI5재개 미수행 유지.
 ### 2026-12-01 사용자 푸시 승인 및 Git 문서 전달 재개
 
 사용자가 인계 문서와 후보의 푸시를 명시 요청했다. 기존 게시 보류는 이번 브랜치 푸시에 한해 해제한다. 최신 전달 지시서는 `docs/orchestration/CherryPulse-P1-P4-handoff-20261201.md`. 푸시 전 Node 전체129건 재검사 통과. AI5 적용·BROWSER-01·P5 인수는 미확정이며 PR 생성·병합·수동 배포·브로커 호출은 수행하지 않는다.
+
+### Git 게시 완료
+
+전달 브랜치 feat/reservation-retrieval-status-20261201의 코드 커밋 dc48b3826c156bfebc06e622c6f91b40ae9e43d8을 원격에서 확인했다. 최신 게시 결과·AI5 다음 지시는 docs/orchestration/PUSH-RESULT-20261201.md 참조. AI5 적용과 BROWSER-01·P5는 미확정이다.

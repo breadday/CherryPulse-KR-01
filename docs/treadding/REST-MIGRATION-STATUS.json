@@ -121,19 +121,21 @@
     "base_commit": "eb244a6aa1d5967e7a8eb5b9d2706f0c8f02347d",
     "node_tests": 129,
     "new_regressions": 43,
-    "status": "P4_OFFLINE_COMPLETE_PUSH_AUTHORIZED_BROWSER_DEFERRED",
+    "status": "P4_OFFLINE_COMPLETE_GIT_PUBLISHED_AI5_PENDING_BROWSER_DEFERRED",
     "report": "docs/RESERVATION-RETRIEVAL-STATUS-20261201.md",
     "ai5_restarted": false,
-    "pushed": false,
+    "pushed": true,
     "code_review": "READY",
     "browser_acceptance": "DEFERRED_BY_USER",
     "browser_check_id": "BROWSER-01",
     "blocks_next_offline_work": false,
-    "next_product_task": "Publish candidate and handoff to feature branch; AI5 fetch and isolated validation; P5 acceptance pending",
+    "next_product_task": "AI5 fetch published branch and validate isolated copy; report results in docs and push; P5 acceptance pending",
     "p3_integration_tests": 7,
     "p3_code_review": "READY",
     "p4_tests": 5,
     "p4_code_review": "READY",
-    "publication_authorization": "2026-12-01 user explicitly requested push of candidate and handoff documents"
+    "publication_authorization": "2026-12-01 user explicitly requested push of candidate and handoff documents",
+    "published_code_commit": "dc48b3826c156bfebc06e622c6f91b40ae9e43d8",
+    "publication_result": "docs/orchestration/PUSH-RESULT-20261201.md"
   }
 }
