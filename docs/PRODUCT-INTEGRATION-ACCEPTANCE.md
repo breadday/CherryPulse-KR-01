@@ -67,3 +67,13 @@ BROWSER-01 추후 확인은 이 READY 범위에 포함하지 않는다.
 선정 후 별도 feature branch에서 예약 조회 상태·마지막 성공 목록 수신 시각 표시를 구현했다.
 최신 전체129건·통합12건(신규P4 5건 포함) 통과, 독립 코드 검토 READY.
 자세한 범위와 남은 확인: `docs/RESERVATION-RETRIEVAL-STATUS-20261201.md`.
+
+
+## 2026-12-02 브라우저 검사 도구 중단 수정
+
+사용자가 클릭 실행 시 passed=0, clean의 control에서 Failed to fetch를 보고했다. 로컬 재현에서 없는 /favicon.ico 요청이 정적 파일 읽기 실패 후 두 번째 writeHead를 호출해 ERR_HTTP_HEADERS_SENT로 서버를 종료하는 결함을 확인했다. 파일을 먼저 읽고 성공한 경우에만 200 헤더를 전송하도록 수정했다. 없는 favicon/JS는 404를 반환하며 이후 release/reset/status와 검사 화면 재요청이 모두 성공하는 HTTP 회귀 1건 통과. 이는 검사 서버의 생존 검증이며 실제 브라우저 쿠키 6개 시나리오 통과를 의미하지 않는다. 수정 ZIP을 같은 인계 파일의 새 버전으로 제공한다.
+
+
+## 2026-12-02 BROWSER-01 로컬 클릭 경로 통과
+
+사용자가 수정된 테스트 ZIP 실행 후 PASSED 6/6, actualSecureHttpOnlyCookie=true, webLocks=true, origin=http://localhost:8765, brokerCalls=false 결과를 전달했다. 사용자 제공 실행 근거로 로컬 클릭 경로 통과를 기록한다. 기존 추후 확인 기록은 당시 이력이다. 실제 별도 탭 검사가 아니라 두 독립 iframe 문서 검사이며 운영 인증·배포 확인을 대신하지 않는다. 원문과 범위는 docs/COOKIE-BROWSER-RESULT-20261202.md에 보존했다.

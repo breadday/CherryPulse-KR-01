@@ -1,26 +1,95 @@
 "use strict";
 const STORAGE_KEY = "cherrypulse-board-draft-v1";
 const initial = {symbols: [], patterns: []};
+const RECOVERY_NOTICE = "브라우저 초안이 손상되었거나 저장소를 읽을 수 없어 저장을 중지했습니다. 유효한 전체 보드 백업을 검사한 뒤 복원을 확인하세요.";
 const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 const MAX_BACKUP_BYTES = 10 * 1024 * 1024;
 const MAX_NAME_LENGTH = 100;
 const MAX_NOTE_LENGTH = 1000;
 const MAX_SOURCE_LENGTH = 2048;
-let state;
+const MAX_BUY_TARGET_PRICE = 100000;
+const BUY_PATTERN_KIND = "BUY_PRICE_AT_OR_BELOW";
+const STOP_PATTERN_KINDS = new Map([
+  ["PRICE_AT_OR_BELOW", "최근 체결가가 설정 가격 이하"],
+  ["AVERAGE_COST_DROP", "확인된 평균 매수가 대비 하락률"],
+]);
 const previewPrices = new Map();
 let symbolView = "active";
 let pendingBoardRestore = null;
 let restoreBaseline = null;
 let restoreRequest = 0;
-let persistedDraft = null;
-try {
-  persistedDraft = localStorage.getItem(STORAGE_KEY);
-  const saved = JSON.parse(persistedDraft || "null");
-  state = saved && Array.isArray(saved.symbols) && Array.isArray(saved.patterns) ? saved : initial;
-} catch { state = initial; }
+let persistedDraft;
+let draftNeedsRecovery = false;
 const $ = (id) => document.getElementById(id);
-const notice = (message) => { $("notice").textContent = message; };
+const notice = (message) => {
+  $("notice").textContent = draftNeedsRecovery && message !== RECOVERY_NOTICE
+    ? `${message} ${RECOVERY_NOTICE}` : message;
+};
+
+function isDraftRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function hasOptionalDraftText(record, fields) {
+  return fields.every((field) => record[field] === undefined || typeof record[field] === "string");
+}
+
+function isDraftSymbol(symbol) {
+  return isDraftRecord(symbol) && typeof symbol.code === "string" && /^\d{6}$/.test(symbol.code) &&
+    hasOptionalDraftText(symbol, ["name", "source", "note", "patternId", "buyPatternId"]) &&
+    (symbol.archived === undefined || typeof symbol.archived === "boolean");
+}
+
+function isDraftPattern(pattern) {
+  if (!isDraftRecord(pattern) || typeof pattern.id !== "string" || !pattern.id.trim() ||
+      typeof pattern.name !== "string" ||
+      (!STOP_PATTERN_KINDS.has(pattern.kind) && pattern.kind !== BUY_PATTERN_KIND) ||
+      !["string", "number"].includes(typeof pattern.threshold) ||
+      !hasOptionalDraftText(pattern, ["orderType", "patternId"]) ||
+      (pattern.active !== undefined && typeof pattern.active !== "boolean") ||
+      (pattern.version !== undefined && (!Number.isInteger(pattern.version) || pattern.version < 1))) return false;
+  const threshold = Number(pattern.threshold);
+  return Number.isFinite(threshold) && threshold > 0 &&
+    (pattern.kind !== "AVERAGE_COST_DROP" || threshold < 1);
+}
+
+function uniqueDraftRecords(records, key, isValid) {
+  const seen = new Set();
+  const duplicates = new Set();
+  for (const record of records) {
+    if (!isDraftRecord(record) || typeof record[key] !== "string") continue;
+    const identity = record[key];
+    if (seen.has(identity)) duplicates.add(identity);
+    seen.add(identity);
+  }
+  return records.filter((record) => isValid(record) && !duplicates.has(record[key]));
+}
+
+function readDraft() {
+  try {
+    persistedDraft = localStorage.getItem(STORAGE_KEY);
+    if (persistedDraft === null) return initial;
+    const saved = JSON.parse(persistedDraft);
+    if (isDraftRecord(saved) && Array.isArray(saved.symbols) && Array.isArray(saved.patterns)) {
+      const symbols = uniqueDraftRecords(saved.symbols, "code", isDraftSymbol);
+      const patterns = uniqueDraftRecords(saved.patterns, "id", isDraftPattern);
+      draftNeedsRecovery = symbols.length !== saved.symbols.length || patterns.length !== saved.patterns.length;
+      return draftNeedsRecovery ? {...saved, symbols, patterns} : saved;
+    }
+  } catch {
+    // A failed read leaves the baseline unknown. A failed parse keeps the raw baseline.
+  }
+  draftNeedsRecovery = true;
+  return initial;
+}
+
+let state = readDraft();
+
 function commitDraft(change, message) {
+  if (draftNeedsRecovery) {
+    notice(RECOVERY_NOTICE);
+    return false;
+  }
   const next = JSON.parse(JSON.stringify(state));
   change(next);
   const serialized = JSON.stringify(next);
@@ -93,7 +162,9 @@ function render() {
   $("overview-linked").textContent = String(linkedCount);
   $("overview-unlinked").textContent = String(activeCount - linkedCount);
   $("overview-archived").textContent = String(archivedCount);
-  $("overview-next").textContent = activeCount === 0
+  $("overview-next").textContent = draftNeedsRecovery
+    ? "초안 복구 필요 · 전체 보드 백업을 복원하려면 가져오기·내보내기·백업을 여세요."
+    : activeCount === 0
     ? "시작하기: ‘＋ 종목 등록’에서 관심종목을 추가하세요."
     : activeCount > linkedCount
     ? "다음 설정: 종목 카드에서 손절 패턴 초안을 연결하세요."
@@ -121,7 +192,9 @@ function render() {
   symbols.replaceChildren(); patterns.replaceChildren();
   if (!visibleSymbols.length) {
     const empty = document.createElement("p"); empty.className = "empty";
-    empty.textContent = query
+    empty.textContent = draftNeedsRecovery
+      ? "표시할 수 있는 종목이 없습니다."
+      : query
       ? "검색 결과가 없습니다. 새 종목은 ‘＋ 종목 등록’에서 종목명으로 찾아 추가하세요."
       : symbolView === "archived"
       ? "보관한 종목이 없습니다. 종목 카드를 보관해 두면 여기에 남습니다."
@@ -185,17 +258,17 @@ function render() {
       option.disabled = !patternIsActive(pattern) && item.patternId !== pattern.id;
       select.append(option);
     }
-    select.value = state.patterns.some((p) => p.id === item.patternId) ? item.patternId : "";
+    select.value = linked ? item.patternId : "";
     select.addEventListener("change", () => {
       const selected = select.value;
       const candidate = state.patterns.find((entry) => entry.id === selected);
       if (selected && (!candidate || candidate.kind === "BUY_PRICE_AT_OR_BELOW" ||
           (!patternIsActive(candidate) && selected !== item.patternId))) {
-        select.value = item.patternId || ""; return;
+        select.value = linked ? item.patternId : ""; return;
       }
       if (commitDraft((next) => { next.symbols.find((entry) => entry.code === item.code).patternId = selected; },
         `${item.code}의 초안을 저장했습니다. 엔진에는 적용되지 않았습니다.`)) render();
-      else select.value = item.patternId || "";
+      else select.value = linked ? item.patternId : "";
     });
     body.append(label, select);
     const buyLabel = document.createElement("label"); buyLabel.textContent = "매수 패턴 초안";
@@ -213,19 +286,18 @@ function render() {
       const candidate = state.patterns.find((entry) => entry.id === selected);
       if (selected && (!candidate || candidate.kind !== "BUY_PRICE_AT_OR_BELOW" ||
           (!patternIsActive(candidate) && selected !== item.buyPatternId))) {
-        buySelect.value = item.buyPatternId || ""; return;
+        buySelect.value = buyLinked ? item.buyPatternId : ""; return;
       }
       if (commitDraft((next) => { next.symbols.find((entry) => entry.code === item.code).buyPatternId = selected; },
         `${item.code} 매수 패턴 초안을 저장했습니다. 감시·주문은 시작되지 않았습니다.`)) render();
-      else buySelect.value = item.buyPatternId || "";
+      else buySelect.value = buyLinked ? item.buyPatternId : "";
     });
     body.append(buyLabel, buySelect);
     const previewForm = document.createElement("form"); previewForm.className = "stack-form symbol-preview";
     const priceLabel = document.createElement("label"); priceLabel.textContent = "가상 현재가 (원)"; priceLabel.htmlFor = `preview-price-${item.code}`;
     const priceInput = document.createElement("input"); priceInput.id = priceLabel.htmlFor;
     priceInput.type = "number"; priceInput.min = "0.000001"; priceInput.step = "any"; priceInput.required = true;
-    const quoteHint = document.createElement("p");
-    quoteHint.className = "hint";
+    const quoteHint = document.createElement("p"); quoteHint.className = "hint";
     quoteHint.setAttribute("role", "status");
     const savedPrice = previewPrices.get(item.code);
     if (savedPrice) {
@@ -306,8 +378,7 @@ function render() {
       }, `${item.code}의 종목 정보를 수정했습니다. 엔진에는 적용되지 않았습니다.`)) render();
     });
     edit.append(summary, editForm); body.append(edit);
-    const archive = document.createElement("button");
-    archive.type = "button"; archive.className = "archive-button";
+    const archive = document.createElement("button"); archive.type = "button"; archive.className = "archive-button";
     archive.textContent = item.archived === true ? "관심 목록으로 복원" : "보관";
     archive.addEventListener("click", () => {
       const archived = item.archived !== true;
@@ -324,6 +395,10 @@ function render() {
     empty.textContent = "저장한 손절 패턴이 없습니다."; patterns.append(empty);
   }
   for (const pattern of state.patterns) {
+    const isBuy = pattern.kind === BUY_PATTERN_KIND;
+    const allowedKinds = isBuy
+      ? [[BUY_PATTERN_KIND, "최근 체결가가 매수 목표가 이하"]]
+      : STOP_PATTERN_KINDS;
     const card = document.createElement("article"); card.className = "card";
     const title = document.createElement("div"); title.className = "pattern-title";
     title.textContent = `${pattern.name} · v${patternVersion(pattern)}${patternIsActive(pattern) ? "" : " · 비활성"}`;
@@ -338,7 +413,7 @@ function render() {
     const kindId = `version-kind-${pattern.id}`;
     const kindLabel = document.createElement("label"); kindLabel.htmlFor = kindId; kindLabel.textContent = "발동 기준";
     const kindInput = document.createElement("select"); kindInput.id = kindId; kindInput.name = "kind";
-    for (const [value, text] of [["PRICE_AT_OR_BELOW", "최근 체결가가 설정 가격 이하"], ["AVERAGE_COST_DROP", "확인된 평균 매수가 대비 하락률"]]) {
+    for (const [value, text] of allowedKinds) {
       const option = document.createElement("option"); option.value = value; option.textContent = text;
       kindInput.append(option);
     }
@@ -349,16 +424,18 @@ function render() {
     const thresholdInput = document.createElement("input"); thresholdInput.id = thresholdId;
     thresholdInput.name = "threshold"; thresholdInput.type = "number"; thresholdInput.min = "0.000001";
     thresholdInput.step = "any"; thresholdInput.required = true; thresholdInput.value = pattern.threshold;
+    if (isBuy) thresholdInput.max = String(MAX_BUY_TARGET_PRICE);
     const orderTypeId = `version-order-type-${pattern.id}`;
     const orderTypeLabel = document.createElement("label"); orderTypeLabel.htmlFor = orderTypeId;
-    orderTypeLabel.textContent = "손절 주문 방식";
+    orderTypeLabel.textContent = isBuy ? "매수 주문 방식" : "손절 주문 방식";
     const orderTypeInput = document.createElement("select"); orderTypeInput.id = orderTypeId;
     orderTypeInput.name = "orderType"; orderTypeInput.required = true;
-    for (const [value, text] of [["", "선택하세요"], ["MARKET", "시장가"], ["LIMIT", "지정가"]]) {
+    const orderOptions = isBuy ? [["LIMIT", "지정가 고정"]] : [["", "선택하세요"], ["MARKET", "시장가"], ["LIMIT", "지정가"]];
+    for (const [value, text] of orderOptions) {
       const option = document.createElement("option"); option.value = value; option.textContent = text;
       orderTypeInput.append(option);
     }
-    orderTypeInput.value = pattern.orderType || "";
+    orderTypeInput.value = isBuy ? "LIMIT" : pattern.orderType || "";
     kindInput.addEventListener("change", () => {
       thresholdLabel.textContent = kindInput.value === "AVERAGE_COST_DROP" ? "하락률 (예: 0.02 = 2%)" : "기준 가격 (원)";
     });
@@ -368,21 +445,28 @@ function render() {
       orderTypeLabel, orderTypeInput, saveVersion);
     form.addEventListener("submit", (event) => {
       event.preventDefault();
+      const kind = kindInput.value;
+      const orderType = orderTypeInput.value;
+      if (!(isBuy ? kind === BUY_PATTERN_KIND : STOP_PATTERN_KINDS.has(kind))) {
+        notice("패턴 발동 기준을 확인하세요."); return;
+      }
       const value = Number(thresholdInput.value);
       if (!nameInput.value.trim() || nameInput.value.trim().length > MAX_NAME_LENGTH ||
         !Number.isFinite(value) || value <= 0 ||
-        (kindInput.value === "AVERAGE_COST_DROP" && value >= 1) ||
-        !["MARKET", "LIMIT"].includes(orderTypeInput.value)) {
+        (kind === "AVERAGE_COST_DROP" && value >= 1) ||
+        !(isBuy ? orderType === "LIMIT" : ["MARKET", "LIMIT"].includes(orderType))) {
         notice("패턴 이름(100자 이내)·기준값·주문 방식을 확인하세요. 하락률은 0과 1 사이여야 합니다."); return;
+      }
+      if (isBuy && value > MAX_BUY_TARGET_PRICE) {
+        notice("목표가가 금액 상한(10만원)을 초과해 저장할 수 없습니다."); return;
       }
       const version = nextPatternVersion(pattern);
       const nextPattern = {
         id: newDraftId(), patternId: patternFamily(pattern), version, active: true,
-        name: nameInput.value.trim(), kind: kindInput.value, threshold: thresholdInput.value.trim(),
-        orderType: orderTypeInput.value,
+        name: nameInput.value.trim(), kind, threshold: thresholdInput.value.trim(), orderType,
       };
       if (commitDraft((next) => { next.patterns.push(nextPattern); },
-        `손절 패턴 v${version} 초안을 저장했습니다. 기존 연결은 유지되며 새 버전은 종목에 다시 연결해야 합니다.`)) render();
+        `${isBuy ? "매수" : "손절"} 패턴 v${version} 초안을 저장했습니다. 기존 연결은 유지되며 새 버전은 종목에 다시 연결해야 합니다.`)) render();
     });
     edit.append(summary, form);
     const toggle = document.createElement("button"); toggle.type = "button";
@@ -403,14 +487,13 @@ function renderBuyPatterns() {
   buyList.replaceChildren();
   if (!buyPatterns.length) {
     const empty = document.createElement("p"); empty.className = "empty";
-    empty.textContent = "저장한 매수 패턴이 없습니다.";
-    buyList.append(empty);
+    empty.textContent = "저장한 매수 패턴이 없습니다."; buyList.append(empty);
     return;
   }
   for (const pattern of buyPatterns) {
     const card = document.createElement("article"); card.className = "card";
     const title = document.createElement("div"); title.className = "pattern-title";
-    title.textContent = `${pattern.name}${patternIsActive(pattern) ? "" : " · 비활성"}`;
+    title.textContent = `${pattern.name} · v${patternVersion(pattern)}${patternIsActive(pattern) ? "" : " · 비활성"}`;
     const description = document.createElement("p"); description.className = "pattern-detail"; description.textContent = detail(pattern);
     const toggle = document.createElement("button"); toggle.type = "button";
     toggle.className = "pattern-toggle";
@@ -451,6 +534,10 @@ function downloadActiveSymbols(format) {
 $("export-symbols-json").addEventListener("click", () => downloadActiveSymbols("json"));
 $("export-symbols-csv").addEventListener("click", () => downloadActiveSymbols("csv"));
 $("export-board-backup").addEventListener("click", () => {
+  if (draftNeedsRecovery) {
+    notice("복구가 필요한 초안은 전체 보드 백업으로 내보낼 수 없습니다.");
+    return;
+  }
   let content;
   try {
     content = CherryPulseBoardBackup.serializeBoardBackup(state);
@@ -526,8 +613,13 @@ restoreForm.addEventListener("submit", async (event) => {
       notice("복원 중 선택 파일이 변경되었습니다. 새 파일을 다시 검사하세요.");
       return;
     }
+    let raw = persistedDraft;
+    if (raw === undefined) {
+      try { raw = localStorage.getItem(STORAGE_KEY); }
+      catch { notice(RECOVERY_NOTICE); return; }
+    }
+    restoreBaseline = {state, raw};
     pendingBoardRestore = parsed;
-    restoreBaseline = JSON.stringify(state);
   } catch (error) {
     if (request !== restoreRequest) return;
     pendingBoardRestore = null;
@@ -552,25 +644,25 @@ $("cancel-board-restore").addEventListener("click", () => {
 });
 $("confirm-board-restore").addEventListener("click", () => {
   if (!pendingBoardRestore) return;
+  const serialized = JSON.stringify(pendingBoardRestore);
   try {
-    if (JSON.stringify(state) !== restoreBaseline ||
-      localStorage.getItem(STORAGE_KEY) !== restoreBaseline) {
+    if (state !== restoreBaseline.state || localStorage.getItem(STORAGE_KEY) !== restoreBaseline.raw) {
       pendingBoardRestore = null;
       restoreBaseline = null;
       restoreConfirmation.hidden = true;
       notice("검사 후 현재 초안이 변경되었습니다. 백업 파일을 다시 검사하세요.");
       return;
     }
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(pendingBoardRestore));
+    localStorage.setItem(STORAGE_KEY, serialized);
   } catch {
     notice("브라우저 저장에 실패했습니다. 기존 화면과 초안은 유지했습니다.");
     return;
   }
-  const restored = pendingBoardRestore;
+  state = pendingBoardRestore;
   pendingBoardRestore = null;
   restoreBaseline = null;
-  state = restored;
-  persistedDraft = JSON.stringify(restored);
+  persistedDraft = serialized;
+  draftNeedsRecovery = false;
   symbolView = "active";
   $("symbol-search").value = "";
   restoreConfirmation.hidden = true;
@@ -590,19 +682,23 @@ $("log-view-form").addEventListener("submit", async (event) => {
       ? CherryPulseLogView
       : (typeof globalThis !== "undefined" ? globalThis.CherryPulseLogView : null);
     const summary = api.parseLogText(await file.text());
-    const card = document.createElement("article"); card.className = "card";
-    const title = document.createElement("div"); title.className = "pattern-title";
+    const card = document.createElement("article");
+    card.className = "card";
+    const title = document.createElement("div");
+    title.className = "pattern-title";
     title.textContent = "실측 요약 · 주문 전송 없음";
     card.append(title);
     if (summary.probe) {
       for (const item of summary.probe.queries) {
-        const line = document.createElement("p"); line.className = "pattern-detail";
+        const line = document.createElement("p");
+        line.className = "pattern-detail";
         line.textContent = `${item.api_id}: ${item.complete ? "완료" : "미완료"} · ${item.pages}페이지 · ${item.observed_rows}행 · ${item.reason || "사유 없음"}`;
         card.append(line);
       }
     }
     if (summary.submit) {
-      const line = document.createElement("p"); line.className = "pattern-detail";
+      const line = document.createElement("p");
+      line.className = "pattern-detail";
       line.textContent = summary.submit.acked
         ? "모의 주문 접수됨."
         : summary.submit.submitted
@@ -612,8 +708,9 @@ $("log-view-form").addEventListener("submit", async (event) => {
     }
     if (summary.linkage) {
       const total = Object.values(summary.linkage.row_counts).reduce((a, b) => a + b, 0);
-      const line = document.createElement("p"); line.className = "pattern-detail";
-      line.textContent = total > 0 ? `이력 ${total}행 관측 · ${summary.linkage.reason || ""}.` : `이력 0행 · ${summary.linkage.reason || ""}.`;
+      const line = document.createElement("p");
+      line.className = "pattern-detail";
+      line.textContent = total > 0 ? `이력 ${total}행 관측 · ${summary.linkage.reason || ""}.` : `이력 0행 · ${summary.linkage.reason || "사유 없음"}.`;
       card.append(line);
     }
     box.append(card);
@@ -632,7 +729,8 @@ $("buy-preview-form").addEventListener("submit", (event) => {
     : (typeof globalThis !== "undefined" ? globalThis.CherryPulseBuyPreview : null);
   if (!api) { notice("미리보기 모듈을 읽지 못했습니다."); return; }
   const result = api.previewBuy(state.patterns, $("buy-preview-price").value);
-  const card = document.createElement("article"); card.className = "card";
+  const card = document.createElement("article");
+  card.className = "card";
   const text = document.createElement("p"); text.className = "pattern-detail";
   if (!result.ok) {
     text.textContent = "0보다 큰 가격을 입력하세요. 시세를 조회하지 않습니다.";
@@ -659,7 +757,7 @@ function importErrorMessage(error) {
     IMPORT_JSON_INVALID: "JSON 파일을 읽을 수 없습니다.",
     IMPORT_JSON_ARRAY_REQUIRED: "JSON 최상위 값은 종목 객체 배열이어야 합니다.",
     IMPORT_CSV_INVALID: "CSV 인용부호·열 수·행 형식을 확인하세요.",
-    IMPORT_CSV_HEADER_INVALID: "CSV 첫 행은 code,name을 포함하고 source,note만 추가할 수 있습니다.",
+    IMPORT_CSV_HEADER_INVALID: "CSV 첫 줄은 code,name을 포함하고 source,note만 추가할 수 있습니다.",
     IMPORT_FIELDS_INVALID: "지원하지 않는 필드가 있습니다. code,name,source,note만 사용하세요.",
     IMPORT_SYMBOL_INVALID: "종목코드·종목명·링크·메모 형식 또는 길이를 확인하세요.",
     IMPORT_DUPLICATE_SYMBOL: "이미 등록했거나 파일 안에서 중복된 종목코드가 있습니다.",
@@ -734,6 +832,7 @@ $("pattern-form").addEventListener("submit", (event) => {
   const kind = $("pattern-kind").value;
   const threshold = $("pattern-threshold").value.trim();
   const orderType = $("pattern-order-type").value;
+  if (!STOP_PATTERN_KINDS.has(kind)) { notice("패턴 발동 기준을 확인하세요."); return; }
   const value = Number(threshold);
   if (!name || name.length > MAX_NAME_LENGTH || !Number.isFinite(value) || value <= 0 || (kind === "AVERAGE_COST_DROP" && value >= 1) ||
     !["MARKET", "LIMIT"].includes(orderType)) {
@@ -746,7 +845,6 @@ $("pattern-form").addEventListener("submit", (event) => {
     event.target.reset(); $("pattern-kind").dispatchEvent(new Event("change")); render();
   }
 });
-const MAX_BUY_TARGET_PRICE = 100000;
 $("buy-pattern-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const name = $("buy-pattern-name").value.trim();
@@ -757,12 +855,13 @@ $("buy-pattern-form").addEventListener("submit", (event) => {
   if (value > MAX_BUY_TARGET_PRICE) { notice("목표가가 금액 상한(10만원)을 초과해 저장할 수 없습니다."); return; }
   const id = newDraftId();
   if (commitDraft((next) => {
-    next.patterns.push({id, patternId: id, version: 1, active: true, name, kind: "BUY_PRICE_AT_OR_BELOW", threshold: target, orderType: "LIMIT"});
+    next.patterns.push({id, patternId: id, version: 1, active: true, name, kind: BUY_PATTERN_KIND, threshold: target, orderType: "LIMIT"});
   }, "매수 패턴 초안을 저장했습니다. 엔진에는 적용되지 않습니다.")) {
     event.target.reset(); render();
   }
 });
 render();
+if (draftNeedsRecovery) notice(RECOVERY_NOTICE);
 
 // Cloud persistence is an explicit action; local edits continue to use commitDraft.
 if (typeof CherryPulseCloud !== "undefined") {
@@ -829,11 +928,13 @@ if (typeof CherryPulseCloud !== "undefined") {
     finally { setStatus("이 페이지에서 로그아웃했습니다. 브라우저 초안은 유지됩니다."); }
   }));
   $("cloud-save").addEventListener("click", () => run(async () => {
+    if (draftNeedsRecovery) { notice(RECOVERY_NOTICE); setStatus(RECOVERY_NOTICE); return; }
     const version = await cloud.save(state);
     candidate = null; $("cloud-load-confirmation").hidden = true;
     setStatus(`서버 버전 ${version.revision} 저장 완료 · 엔진 미적용`);
   }));
   $("cloud-retry").addEventListener("click", () => run(async () => {
+    if (draftNeedsRecovery) { notice(RECOVERY_NOTICE); setStatus(RECOVERY_NOTICE); return; }
     const version = await cloud.retry();
     setStatus(`이전 저장 버전 ${version.revision} 확인 완료. 그 후 브라우저에서 수정했다면 다시 서버에 저장하세요.`);
   }));
@@ -849,6 +950,11 @@ if (typeof CherryPulseCloud !== "undefined") {
   }));
   $("cloud-confirm-load").addEventListener("click", () => run(async () => {
     if (!candidate) return;
+    if (draftNeedsRecovery) {
+      candidate = null; baseline = null; $("cloud-load-confirmation").hidden = true;
+      notice(RECOVERY_NOTICE); setStatus(RECOVERY_NOTICE);
+      return;
+    }
     if (JSON.stringify(state) !== baseline || localStorage.getItem(STORAGE_KEY) !== persistedDraft) {
       candidate = null; $("cloud-load-confirmation").hidden = true;
       setStatus("확인 후 브라우저 초안이 바뀌었습니다. 서버 초안을 다시 확인하세요."); return;
