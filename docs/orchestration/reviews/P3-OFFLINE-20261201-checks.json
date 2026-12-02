@@ -1,0 +1,28 @@
+{
+  "branch": "integration/p1-p2-offline-20261201",
+  "source_parent": "1002976",
+  "full_node_suite": {
+    "tests": 124,
+    "pass": 124,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "p3_integration_tests": 7,
+  "code_review": "READY",
+  "browser_check": {
+    "id": "BROWSER-01",
+    "status": "DEFERRED_BY_USER",
+    "blocks_next_offline_work": false
+  },
+  "p4": "reservation list retrieval state and last successful receipt time display",
+  "sha256": {
+    "web/dashboard.js": "2c88cd71ff4a0c98ce79aab34ec0652592def6266cdc35cf0336ce6fcc521692",
+    "web/board/product-integration.test.js": "74ab65f1b21e4eb8d23072ed53902c84535fc415a0f28f6a47b55f9634343a4d"
+  },
+  "pushed": false,
+  "ci_run": false,
+  "deployed": false,
+  "ai5_restarted": false
+}

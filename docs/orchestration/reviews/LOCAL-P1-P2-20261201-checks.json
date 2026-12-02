@@ -1,0 +1,125 @@
+{
+  "date_kst": "2026-12-01",
+  "base_commit": "eb244a6aa1d5967e7a8eb5b9d2706f0c8f02347d",
+  "candidate_branch": "fix/p1-p2-local-20261201",
+  "source": "fresh implementation from shared base; AI5 recovered candidates unavailable here",
+  "full_node_suite": {
+    "tests": 113,
+    "pass": 113,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "baseline_original_suite": {
+    "tests": 86,
+    "pass": 86,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "candidate_original_suite": {
+    "tests": 86,
+    "pass": 86,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "original_test_files_unchanged": true,
+  "original_test_files": 16,
+  "new_regressions": {
+    "web/board/reservation-drafts.test.js": [
+      "draft recovery preserves sorted normal entries, old dates, market null and unrelated storage",
+      "invalid structure, numeric strings, impossible date/time and unsafe quantities stay excluded",
+      "empty storage differs from enumeration and per-key read failures",
+      "actual draft renderer keeps edit/cancel wiring and detects concurrent writes",
+      "renderer distinguishes inaccessible storage and preserves existing input hints and script order"
+    ],
+    "web/board/reservation-session-race.test.js": [
+      "late login success after lock cannot restore session or start GET",
+      "late login failure cannot overwrite a newer successful login or release its button",
+      "late list response after PIN rotation cannot restore reservations or capability",
+      "late save 200 after lock cannot start follow-up request or change status",
+      "late save 409 after lock cannot start follow-up request or change status",
+      "late save 503 after lock cannot start follow-up request or change status",
+      "late GET failure cannot invalidate a fresh login session",
+      "logout locks immediately while login is pending; cookie clearing waits for old cookie write",
+      "old cookie write completes before fresh login begins; only new session can refresh",
+      "remote logout failure reports unconfirmed remote state and next login works",
+      "unscoped and replayed device-unlocked events cannot unlock or start GET",
+      "late paper preview after lock cannot ask for confirmation or submit",
+      "duplicate save submits once and obsolete detached edit/cancel controls stay inert",
+      "coordinator serializes distinct browser contexts under the same Web Lock",
+      "missing browser lock support blocks authentication before network",
+      "embedded board shares the parent coordinator and rejected queued auth makes no request",
+      "actual global PIN sender cannot publish stale unlock after account lock",
+      "actual account PIN and reservation PIN share one cookie queue and only latest can unlock",
+      "actual unified cloud client rejects old auth and refuses resume after lock",
+      "actual PIN recovery waits for old login cookie and prevents late UI restoration",
+      "storage write refusal prevents auth instead of reusing an old session token",
+      "late bootstrap account response cannot restore account data after lock"
+    ]
+  },
+  "sha256": {
+    "web/account-device-view.js": "3a72f14530010c7c3a6c735bee26420b2d6c6811056de669b91dcf1e7d6ac932",
+    "web/account-view.js": "2852d9078ce7e7904acc85ad1dff7a7cf0f5151d74c2f36a613b2602ff89b61c",
+    "web/board/cloud-client.js": "e50456f893ee6b417c64febf72aa0593d67b843dcc3667d7ef40717cfad73050",
+    "web/board/index.html": "012b4b56834c31464d2b4450abf212f49fc47203eb7035e63a0fa0d918f861f3",
+    "web/dashboard.js": "94339bbfcd6a48aac807d1dffcc5db27d58ad091b06a0883741c81985ead9af9",
+    "web/index.html": "e8afe092cc07c022b76945e7ede31e59c920b6e5d431e596b84adc3d83f58d0e",
+    "web/pin-settings.js": "c94a3b2258afb97a3adacb9759b898bb3b9b5679b2baa18ac847bc99bcc7e67f",
+    "web/reservation-client.js": "dbfa53bc73dc25be16b20405149c22ebb416023e9b6d7a696068fe43c37870e8",
+    "web/board/reservation-drafts.js": "8ee5c7ee9b2a3a1a73f1a6ad8e46776e84dbd4270c792631a289d2ed1e69ef29",
+    "web/board/reservation-drafts.test.js": "4073b4fcabaf57a4c33c5a987edbc10ccee5ffc023b098879696f1d7ac701edf",
+    "web/board/reservation-session-race.test.js": "078d067aac4d702f647acd376f6bdc92ed32f4004f259d74969aae4b5e9038e3",
+    "tools/verify_reservation_browser.cjs": "f132839ac9338bc73cf902b335ee09d818f9bf500322696cb80b4ff2c1483330"
+  },
+  "browser_verification": {
+    "status": "NOT_RUN_BROWSER_UNAVAILABLE",
+    "reason": "Playwright bundled browser absent; /usr/bin/chromium wrapper exists but /usr/lib/chromium/chromium is missing",
+    "prepared_checks": 6,
+    "actual_cookie_results": null
+  },
+  "independent_review": "NOT_RUN",
+  "remote_push": false,
+  "draft_pr_created": false,
+  "deployment_called": false,
+  "broker_calls": false,
+  "ai5_journal_changed": false,
+  "ai5_task_registered": false,
+  "new_test_counts": {
+    "P1": 5,
+    "P2": 22,
+    "total": 27
+  },
+  "followup_independent_review": {
+    "full_node_tests": 117,
+    "new_tests": 31,
+    "p1_tests": 5,
+    "p2_tests": 26,
+    "independent_reviewer": "independent_review",
+    "reviewer_direct_tests": 31,
+    "code_verdict": "READY",
+    "browser_verdict": "UNCLEAR",
+    "findings_fixed": [
+      "cross-tab logout overtaken by fresh login before shared Web Lock registration",
+      "obsolete storage event invalidating current login",
+      "auth-version removal/clear normalization"
+    ],
+    "browser_attempts": [
+      "extension localhost ERR_CONNECTION_REFUSED",
+      "cloud localhost ERR_CONNECTION_REFUSED",
+      "official Playwright Chromium download HTTP 403"
+    ],
+    "report": "docs/orchestration/reviews/LOCAL-P1-P2-REVIEW-20261201.md",
+    "ai5_restarted": false,
+    "pushed": false
+  },
+  "followup_sha256": {
+    "web/reservation-client.js": "b679edab647c9b49c84cf8be31cb755e1b915476788257571ca572bb058df75d",
+    "web/board/reservation-session-race.test.js": "4e20d35448e7c9c2cf81b8e70b517d9599590681b17d1314c76742c56aa202da",
+    "tools/serve_reservation_browser.cjs": "1129414e0d10c5fe50e8bacf9baec65adb3eeccc4b2d8c45243b28e2080783bb"
+  }
+}

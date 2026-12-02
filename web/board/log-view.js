@@ -89,9 +89,26 @@
     };
   }
 
+  function exceedsTextLimit(text) {
+    if (text.length > MAX_TEXT_BYTES) return true;
+    if (typeof Buffer !== "undefined") return Buffer.byteLength(text, "utf8") > MAX_TEXT_BYTES;
+
+    let bytes = 0;
+    // String iteration combines surrogate pairs. A lone surrogate takes three bytes as U+FFFD.
+    for (const character of text) {
+      const codePoint = character.codePointAt(0);
+      if (codePoint < 0x80) bytes += 1;
+      else if (codePoint < 0x800) bytes += 2;
+      else if (codePoint < 0x10000) bytes += 3;
+      else bytes += 4;
+      if (bytes > MAX_TEXT_BYTES) return true;
+    }
+    return false;
+  }
+
   function parseLogText(text) {
     if (typeof text !== "string" || !text) throw new LogViewError("LOG_EMPTY");
-    if (typeof Buffer !== "undefined" && Buffer.byteLength(text, "utf8") > MAX_TEXT_BYTES) throw new LogViewError("LOG_TOO_LARGE");
+    if (exceedsTextLimit(text)) throw new LogViewError("LOG_TOO_LARGE");
     const lines = text.split(/\r?\n/);
     const summary = {lines: 0, probe: null, submit: null, linkage: null};
     for (const line of lines) {
