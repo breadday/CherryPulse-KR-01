@@ -16,7 +16,12 @@
   async function read(path,opts) {
     const r=await fetch("/api/paper-orders"+path,{...opts,headers:{Authorization:"Bearer "+accountDevice.credential(),"Content-Type":"application/json"},
       cache:"no-store",redirect:"error",signal:AbortSignal.timeout(55000)});
-    const data=await r.json();
+    let data;
+    try {data=await r.json();}
+    catch {throw Error("주문·체결 API 응답을 확인할 수 없습니다. 화면 파일만 제공하는 로컬 서버에서는 조회할 수 없으므로 API 서버 연결을 확인하세요.");}
+    if (!data || typeof data!=="object" || Array.isArray(data)) {
+      throw Error("주문·체결 API 응답 형식이 올바르지 않습니다. API 서버 연결을 확인하세요.");
+    }
     if (!r.ok) throw Error(data.error || "조회 실패");
     return data;
   }
