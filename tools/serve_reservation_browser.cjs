@@ -90,7 +90,9 @@ const server=http.createServer(async(req,res)=>{
  }
  const file=path.resolve(root,url.pathname==='/'?'index.html':decodeURIComponent(url.pathname.slice(1)));
  if(!file.startsWith(root+path.sep)){res.writeHead(403);return res.end();}
- try{res.writeHead(200,{'Content-Type':file.endsWith('.js')?'application/javascript':file.endsWith('.json')?'application/json':file.endsWith('.css')?'text/css':'text/html','Content-Security-Policy':"connect-src 'self'; frame-src 'self'"});res.end(fs.readFileSync(file));}
- catch{res.writeHead(404);res.end();}
+ let content;
+ try{content=fs.readFileSync(file);}
+ catch{res.writeHead(404);return res.end();}
+ res.writeHead(200,{'Content-Type':file.endsWith('.js')?'application/javascript':file.endsWith('.json')?'application/json':file.endsWith('.css')?'text/css':'text/html','Content-Security-Policy':"connect-src 'self'; frame-src 'self'"});res.end(content);
 });
 server.listen(8765,'127.0.0.1',()=>console.log('Local fixture browser checks: http://localhost:8765/__test'));

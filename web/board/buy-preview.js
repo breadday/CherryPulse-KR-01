@@ -10,30 +10,36 @@
 })(globalThis, () => {
   const MAX_PRICE = 100000;
 
+  function positiveDecimal(value) {
+    if (typeof value === "string") {
+      const text = value.trim();
+      if (!/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) return null;
+      value = Number(text);
+    }
+    return Number.isFinite(value) && value > 0 ? value : null;
+  }
+
+  function isPattern(value) {
+    return value !== null && typeof value === "object" && !Array.isArray(value);
+  }
+
   function previewBuy(patterns, priceText) {
-    const price = Number(String(priceText).trim());
-    if (!Number.isFinite(price) || price <= 0) {
+    const price = positiveDecimal(priceText);
+    if (price === null) {
       return {ok: false, code: "PRICE_INVALID", hits: []};
     }
     const list = Array.isArray(patterns) ? patterns : [];
     const hits = [];
     for (const pattern of list) {
-      if (!pattern || typeof pattern !== "object") continue;
+      if (!isPattern(pattern)) continue;
       if (pattern.kind !== "BUY_PRICE_AT_OR_BELOW" || pattern.active === false) continue;
-      const target = Number(pattern.threshold);
-      if (!Number.isFinite(target) || target <= 0 || target > MAX_PRICE) continue;
+      const target = positiveDecimal(pattern.threshold);
+      if (target === null || target > MAX_PRICE) continue;
       if (price <= target && typeof pattern.name === "string" && pattern.name) {
-        hits.push(String(pattern.name).slice(0, 100));
+        hits.push(pattern.name.slice(0, 100));
       }
     }
     return {ok: true, code: "PREVIEW_ONLY", hits};
-  }
-
-  function positiveDecimal(value) {
-    const text = String(value ?? "").trim();
-    if (!/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) return null;
-    const number = Number(text);
-    return Number.isFinite(number) && number > 0 ? number : null;
   }
 
   function previewSymbol(symbol, patterns, priceText, averageText) {
@@ -42,7 +48,7 @@
     const list = Array.isArray(patterns) ? patterns : [];
     const evaluate = (id, buy) => {
       if (!id) return "미연결";
-      const pattern = list.find((entry) => entry.id === id);
+      const pattern = list.find((entry) => isPattern(entry) && entry.id === id);
       if (!pattern || (pattern.kind === "BUY_PRICE_AT_OR_BELOW") !== buy) return "연결 오류";
       if (pattern.active === false) return "비활성 패턴 · 평가 제외";
       const threshold = positiveDecimal(pattern.threshold);
